@@ -2,12 +2,15 @@
 import { DashboardState } from './types';
 
 export const generateDashboardHtml = (currentData: DashboardState) => {
+  // 1. Safely serialize data to avoid script injection issues
+  const safeData = JSON.stringify(currentData).replace(/<\/script>/g, '<\\/script>');
+
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>人力资源效能看板</title>
+    <title>人力资源效能看板 (离线版)</title>
     
     <!-- Styles: Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -16,12 +19,24 @@ export const generateDashboardHtml = (currentData: DashboardState) => {
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     
     <!-- Libraries -->
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- 1. React & ReactDOM (UMD) -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    
+    <!-- 2. Prop-types (Required for Recharts UMD sometimes) -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/prop-types/15.8.1/prop-types.min.js"></script>
+
+    <!-- 3. Recharts (UMD) - Using CDNJS for better stability -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.12.0/Recharts.min.js"></script>
+    
+    <!-- 4. Babel (for JSX) -->
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://unpkg.com/recharts/umd/Recharts.js"></script>
+    
+    <!-- 5. SheetJS (Excel) -->
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
-    <script src="https://unpkg.com/lucide-react@0.263.1/dist/lucide-react.umd.js"></script>
+    
+    <!-- 6. Lucide React (Icons) - UMD Build -->
+    <script src="https://unpkg.com/lucide-react@0.344.0/dist/umd/lucide-react.js"></script>
 
     <style>
       body {
@@ -30,31 +45,63 @@ export const generateDashboardHtml = (currentData: DashboardState) => {
         color: #e2e8f0;
         min-height: 100vh;
       }
+      /* Custom Scrollbar */
       ::-webkit-scrollbar { width: 8px; height: 8px; }
       ::-webkit-scrollbar-track { background: #0f172a; }
       ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
       ::-webkit-scrollbar-thumb:hover { background: #475569; }
+      
+      #error-container { display: none; padding: 20px; background: #fee2e2; color: #991b1b; border: 1px solid #f87171; margin: 20px; rounded: 8px; }
     </style>
 </head>
 <body>
+    <div id="error-container"></div>
     <div id="root"></div>
+
+    <!-- Global Error Handler -->
+    <script>
+      window.onerror = function(message, source, lineno, colno, error) {
+        var errorDiv = document.getElementById('error-container');
+        errorDiv.style.display = 'block';
+        errorDiv.innerHTML = '<h3>⚠️ Application Error</h3><p>' + message + '</p><p><small>' + source + ':' + lineno + '</small></p>';
+        console.error('Global Error:', error);
+      };
+    </script>
 
     <script type="text/babel">
         // ==========================================
-        // 1. Globals & Utilities
+        // 1. Globals & Safe Loading
         // ==========================================
         const { useState, useEffect, useMemo, useRef } = React;
+        
+        // Ensure Recharts is loaded
+        if (typeof window.Recharts === 'undefined') {
+           throw new Error("Recharts library failed to load. Please check your internet connection.");
+        }
+
         const { 
             LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
             PieChart, Pie, Cell, BarChart, Bar, Legend, ReferenceLine 
-        } = Recharts;
+        } = window.Recharts;
+
+        // SAFE ICON LOADING: Use Proxy to handle missing icons gracefully
+        const LucideLib = window.lucideReact || window.lucide || {};
+        const Icons = new Proxy(LucideLib, {
+          get: (target, prop) => {
+            if (target[prop]) return target[prop];
+            // Fallback component for missing icons
+            return (props) => <span style={{color: '#64748b', fontSize: '10px'}} title={\`Icon: \${String(prop)}\`}>[Icon]</span>;
+          }
+        });
+
+        // Destructure icons from the Proxy
         const { 
             LayoutDashboard, RefreshCw, Filter, Calendar, TrendingUp, Users, DollarSign, Activity, 
             CheckCircle2, Download, Upload, Trash2, PlusCircle, Edit2, X, Check, Save
-        } = lucideReact;
+        } = Icons;
 
         // ==========================================
-        // 2. Constants
+        // 2. Constants & Data
         // ==========================================
         
         const DEPARTMENTS = [
@@ -83,8 +130,8 @@ export const generateDashboardHtml = (currentData: DashboardState) => {
             "外包人员比例是否合规？"
         ];
 
-        // INJECTED CURRENT DATA
-        const INITIAL_DATA = ${JSON.stringify(currentData)};
+        // INJECT DATA FROM EXPORT
+        const INITIAL_DATA = ${safeData};
 
         // ==========================================
         // 3. Components
