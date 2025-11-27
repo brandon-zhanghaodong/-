@@ -1,13 +1,14 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  LayoutDashboard, RefreshCw, Filter, Calendar, TrendingUp, Users, DollarSign, Activity, CheckCircle2 
+  LayoutDashboard, RefreshCw, Filter, Calendar, TrendingUp, Users, DollarSign, Activity, CheckCircle2, Download
 } from 'lucide-react';
 import { INITIAL_DATA, PERIODS, PRINCIPLES, TEN_QUESTIONS, DEPARTMENTS } from './constants';
 import { DashboardState, DepartmentData, TimePeriod } from './types';
 import { KPICard } from './components/KPICard';
 import { ChartsSection } from './components/ChartsSection';
 import { DataTable } from './components/DataTable';
+import { generateDashboardHtml } from './exportUtils';
 
 const App: React.FC = () => {
   const [currentPeriod, setCurrentPeriod] = useState<TimePeriod>('current-month');
@@ -43,6 +44,19 @@ const App: React.FC = () => {
     setIsAnimating(true);
     // Simulate refresh delay
     setTimeout(() => setIsAnimating(false), 800);
+  };
+
+  const handleExportHtml = () => {
+    const htmlContent = generateDashboardHtml(dashboardData);
+    const blob = new Blob([htmlContent], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'hr_dashboard_offline.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const currentData = useMemo(() => {
@@ -140,6 +154,17 @@ const App: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-4">
+            
+            {/* Export HTML Button */}
+            <button 
+              onClick={handleExportHtml}
+              className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded transition-colors shadow-lg"
+              title="下载独立HTML文件以供分享"
+            >
+              <Download size={14} /> 
+              下载离线版 (HTML)
+            </button>
+
             {/* Filters */}
             <div className="hidden md:flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700">
               <Calendar size={16} className="text-slate-400 ml-2 mr-2" />
